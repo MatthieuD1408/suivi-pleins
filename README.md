@@ -15,4 +15,4 @@ Elles sont enregistrées **dans le téléphone** (rien n'est envoyé ailleurs). 
 
 ## Technique
 
-`index.html` contient toute l'appli ; `manifest.webmanifest`, `sw.js` et les icônes la rendent installable. La lecture automatique des photos passe par ta propre clé API Anthropic (onglet Tableur) ; sans clé, on saisit à la main.
+`index.html` contient toute l'appli ; `manifest.webmanifest`, `sw.js` et les icônes la rendent installable. Les photos sont lues sur le téléphone (gratuit, dossier ocr/) ; une clé API Anthropic est possible en option (onglet Tableur).

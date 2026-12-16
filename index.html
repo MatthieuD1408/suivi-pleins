@@ -31,9 +31,14 @@
  function getKey(){try{return localStorage.getItem(KK)||""}catch(e){return ""}}
  function b64(blob){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(",")[1])};r.onerror=rej;r.readAsDataURL(blob)})}
  function err(code){var e=new Error(code);e.code=code;return e}
+ var ocrP=null;
+ function loadOcr(){return window.PleinsOCR?Promise.resolve():(ocrP||(ocrP=new Promise(function(ok,ko){var s=document.createElement("script");s.src="ocr/ocr.js";s.onload=ok;s.onerror=function(){ocrP=null;ko(new Error("ocr"))};document.head.append(s)})))}
  var sample={limits:async function(){return {images:true}},
   json:async function(prompt,o){
-   o=o||{};var key=getKey();if(!key)throw err("no_key");
+   o=o||{};var key=getKey();
+   if(!key){
+    try{await loadOcr();return await window.PleinsOCR.lire(o.kind||0,(o.images||[])[0],o.signal)}
+    catch(e){if(e&&e.code==="cancelled")throw e;throw err("ocr_failed")}}
    var parts=[],ims=o.images||[];
    for(var i=0;i<ims.length;i++)parts.push({type:"image",source:{type:"base64",media_type:"image/jpeg",data:await b64(ims[i])}});
    parts.push({type:"text",text:prompt});
@@ -262,14 +267,15 @@ tbody tr[tabindex]{cursor:pointer}tbody tr[tabindex]:hover{background:var(--card
 <div class="row" id="impBtns" hidden><button class="p" id="impAdd">Ajouter les nouvelles lignes</button><button id="impRep">Tout remplacer</button><button id="impNo">Annuler</button></div></div>
 <div class="card"><h2>Exporter</h2><p class="mut">Un fichier Excel avec tes pleins, dans l'ordre de tes colonnes, un onglet par mois et un onglet Entretien. Le CSV ne contient que les pleins.</p>
 <div class="row"><button class="p" id="expX">Excel (.xlsx)</button><button id="expC">CSV</button><span class="mut" id="expMsg"></span></div></div>
-<div class="card" id="keyCard" hidden><h2>Lecture automatique des photos</h2>
-<p class="mut">Hors de Claude, la lecture des photos passe par ta propre clé API Anthropic (console.anthropic.com, rubrique API keys, avec un peu de crédit). Chaque photo coûte de l'ordre du centime. La clé reste uniquement dans ce téléphone, elle n'est jamais envoyée ailleurs qu'à Anthropic. Sans clé, tu peux quand même ajouter les photos (la date est reprise) mais tu saisis les valeurs à la main.</p>
+<div class="card" id="keyCard" hidden><h2>Lecture des photos</h2>
+<p class="mut">Les photos sont lues directement sur ton téléphone : gratuit, sans compte, rien n'est envoyé. La première lecture télécharge environ 10 Mo (une seule fois), puis ça marche aussi sans réseau. C'est moins fiable qu'une lecture par Claude : vérifie toujours les valeurs, surtout sur l'écran du tableau de bord.</p>
+<p class="mut"><b>Option, plus fiable :</b> colle une clé API Anthropic (console.anthropic.com, avec un peu de crédit, de l'ordre du centime par photo) pour que ce soit Claude qui lise les photos. La clé reste uniquement dans ce téléphone et n'est envoyée qu'à Anthropic.</p>
 <div class="row"><input type="password" id="keyIn" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:180px"><button class="p" id="keySave" type="button">Enregistrer</button><button id="keyDel" type="button">Retirer</button></div>
 <p class="mut" id="keyMsg" role="status" style="margin-bottom:0"></p></div>
 <script>
 (function(){if(!window.__standalone)return;var KK="pleins-cle-api",$=function(i){return document.getElementById(i)};$("keyCard").hidden=false;
  function k(){try{return localStorage.getItem(KK)||""}catch(e){return ""}}
- function st(){var v=k();$("keyMsg").textContent=v?"Clé enregistrée (se termine par "+v.slice(-4)+") : la lecture des photos est active.":"Aucune clé : la lecture des photos est désactivée."}
+ function st(){var v=k();$("keyMsg").textContent=v?"Clé enregistrée (se termine par "+v.slice(-4)+") : Claude lit tes photos.":"Aucune clé : lecture gratuite sur le téléphone."}
  $("keySave").onclick=function(){var v=$("keyIn").value.trim();if(!/^sk-ant-/.test(v)){$("keyMsg").textContent="Cette clé ne ressemble pas à une clé Anthropic (elle commence par sk-ant-).";return}try{localStorage.setItem(KK,v)}catch(e){}$("keyIn").value="";st()};
  $("keyDel").onclick=function(){try{localStorage.removeItem(KK)}catch(e){}$("keyIn").value="";st()};st()})();
 </script>
@@ -430,7 +436,7 @@ async function readPhoto(n){
   reading[n]?.abort();const c=new AbortController();reading[n]=c;readUI();
   const who=n===0?"Ticket":"Tableau de bord";
   try{
-    const r=await sample.json(PROMPTS[n],{images:[photos[n]],signal:c.signal,cache:false});
+    const r=await sample.json(PROMPTS[n],{images:[photos[n]],signal:c.signal,cache:false,kind:n});
     if(reading[n]!==c)return;
     tags._=1;let got=0,kept=0;
     for(const k of PHOTO_FIELDS[n]){
@@ -452,7 +458,7 @@ async function readPhoto(n){
     if(reading[n]!==c)return;
     if(["not_granted","sampling_disabled","not_declared","images_unavailable","capability_disabled","capability_removed"].includes(e.code))readNotes[n]="La lecture des photos n'est pas autorisée ici : saisis à la main.";
     else if(e.code==="cancelled")readNotes[n]="";
-    else if(e.code==="no_key")readNotes[n]="Lecture automatique non activée : ajoute ta clé dans l'onglet Tableur, ou saisis à la main.";
+    else if(e.code==="ocr_failed")readNotes[n]=who+" : la lecture sur le téléphone n'a pas marché (la 1re fois, il faut du réseau pour la préparer). Saisis à la main ou réessaie.";
     else if(e.code==="bad_key")readNotes[n]="Clé refusée : vérifie-la dans l'onglet Tableur.";
     else if(e.code==="billing")readNotes[n]="Crédit insuffisant sur ta clé : recharge-la, ou saisis à la main.";
     else if(e.code==="network")readNotes[n]="Pas de connexion : saisis à la main ou réessaie.";
