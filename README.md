@@ -15,4 +15,4 @@ Elles sont enregistrées **dans le téléphone** (rien n'est envoyé ailleurs). 
 
 ## Technique
 
-`index.html` contient toute l'appli ; `manifest.webmanifest`, `sw.js` et les icônes la rendent installable. La lecture automatique des photos de ticket et de tableau de bord n'existe que dans la version hébergée par Claude ; ici, on saisit à la main.
+`index.html` contient toute l'appli ; `manifest.webmanifest`, `sw.js` et les icônes la rendent installable. La lecture automatique des photos passe par ta propre clé API Anthropic (onglet Tableur) ; sans clé, on saisit à la main.

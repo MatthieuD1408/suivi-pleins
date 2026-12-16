@@ -27,7 +27,25 @@
   doc:function(id){return {set:async function(b){st[n][id]=JSON.parse(JSON.stringify(b));persist();emit(n)},delete:async function(){delete st[n][id];persist();emit(n)}}}}}
  var db={collection:function(n){return col(n)}};
  var dl={save:async function(o){var b=o.data instanceof Blob?o.data:new Blob([o.data]),u=URL.createObjectURL(b),a=document.createElement("a");a.href=u;a.download=o.filename;document.body.append(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000)}};
- window.claude={use:async function(n){return n==="db"?db:n==="downloads"?dl:null}};
+ var KK="pleins-cle-api";
+ function getKey(){try{return localStorage.getItem(KK)||""}catch(e){return ""}}
+ function b64(blob){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(",")[1])};r.onerror=rej;r.readAsDataURL(blob)})}
+ function err(code){var e=new Error(code);e.code=code;return e}
+ var sample={limits:async function(){return {images:true}},
+  json:async function(prompt,o){
+   o=o||{};var key=getKey();if(!key)throw err("no_key");
+   var parts=[],ims=o.images||[];
+   for(var i=0;i<ims.length;i++)parts.push({type:"image",source:{type:"base64",media_type:"image/jpeg",data:await b64(ims[i])}});
+   parts.push({type:"text",text:prompt});
+   var res;
+   try{res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",signal:o.signal,headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:500,messages:[{role:"user",content:parts}]})})}
+   catch(e){throw err(e&&e.name==="AbortError"?"cancelled":"network")}
+   if(!res.ok){var j0={};try{j0=await res.json()}catch(e){}
+    var msg=String(j0&&j0.error&&j0.error.message||"");
+    throw err(res.status===401||res.status===403?"bad_key":res.status===429?"rate_limited":/credit|billing/i.test(msg)?"billing":"failed")}
+   var j=await res.json(),t=(j.content||[]).map(function(x){return x.text||""}).join(""),m=/\{[\s\S]*\}/.exec(t);
+   if(!m)throw err("failed");return JSON.parse(m[0])}};
+ window.claude={use:async function(n){return n==="db"?db:n==="downloads"?dl:n==="sample"?sample:null}};
  window.__standalone=true;
  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
  if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol))addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
@@ -244,6 +262,17 @@ tbody tr[tabindex]{cursor:pointer}tbody tr[tabindex]:hover{background:var(--card
 <div class="row" id="impBtns" hidden><button class="p" id="impAdd">Ajouter les nouvelles lignes</button><button id="impRep">Tout remplacer</button><button id="impNo">Annuler</button></div></div>
 <div class="card"><h2>Exporter</h2><p class="mut">Un fichier Excel avec tes pleins, dans l'ordre de tes colonnes, un onglet par mois et un onglet Entretien. Le CSV ne contient que les pleins.</p>
 <div class="row"><button class="p" id="expX">Excel (.xlsx)</button><button id="expC">CSV</button><span class="mut" id="expMsg"></span></div></div>
+<div class="card" id="keyCard" hidden><h2>Lecture automatique des photos</h2>
+<p class="mut">Hors de Claude, la lecture des photos passe par ta propre clé API Anthropic (console.anthropic.com, rubrique API keys, avec un peu de crédit). Chaque photo coûte de l'ordre du centime. La clé reste uniquement dans ce téléphone, elle n'est jamais envoyée ailleurs qu'à Anthropic. Sans clé, tu peux quand même ajouter les photos (la date est reprise) mais tu saisis les valeurs à la main.</p>
+<div class="row"><input type="password" id="keyIn" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:180px"><button class="p" id="keySave" type="button">Enregistrer</button><button id="keyDel" type="button">Retirer</button></div>
+<p class="mut" id="keyMsg" role="status" style="margin-bottom:0"></p></div>
+<script>
+(function(){if(!window.__standalone)return;var KK="pleins-cle-api",$=function(i){return document.getElementById(i)};$("keyCard").hidden=false;
+ function k(){try{return localStorage.getItem(KK)||""}catch(e){return ""}}
+ function st(){var v=k();$("keyMsg").textContent=v?"Clé enregistrée (se termine par "+v.slice(-4)+") : la lecture des photos est active.":"Aucune clé : la lecture des photos est désactivée."}
+ $("keySave").onclick=function(){var v=$("keyIn").value.trim();if(!/^sk-ant-/.test(v)){$("keyMsg").textContent="Cette clé ne ressemble pas à une clé Anthropic (elle commence par sk-ant-).";return}try{localStorage.setItem(KK,v)}catch(e){}$("keyIn").value="";st()};
+ $("keyDel").onclick=function(){try{localStorage.removeItem(KK)}catch(e){}$("keyIn").value="";st()};st()})();
+</script>
 </section>
 </main>
 
@@ -417,13 +446,16 @@ async function readPhoto(n){
     autoTotal();prefill95();
     let note=who+(got?" lu.":kept?" : champs déjà renseignés, rien modifié.":" : rien de lisible, saisis à la main.");
     if(typeof r?.remarque==="string"&&r.remarque)note+=" Remarque : "+r.remarque;
-    if(tags.date==="read"&&photoDay[1]&&photoDay[1].src==="photo"&&photoDay[1].d!==$("#i-date").value)note+=" La photo du tableau de bord date du "+frDate(photoDay[1].d)+" : vérifie la date.";
-    if(n===0)readNotes.d="";
+    if(tags.date==="read")readNotes.d=(photoDay[1]&&photoDay[1].src==="photo"&&photoDay[1].d!==$("#i-date").value)?"La photo du tableau de bord date du "+frDate(photoDay[1].d)+" : vérifie la date.":"";
     readNotes[n]=note;refresh();
   }catch(e){
     if(reading[n]!==c)return;
     if(["not_granted","sampling_disabled","not_declared","images_unavailable","capability_disabled","capability_removed"].includes(e.code))readNotes[n]="La lecture des photos n'est pas autorisée ici : saisis à la main.";
     else if(e.code==="cancelled")readNotes[n]="";
+    else if(e.code==="no_key")readNotes[n]="Lecture automatique non activée : ajoute ta clé dans l'onglet Tableur, ou saisis à la main.";
+    else if(e.code==="bad_key")readNotes[n]="Clé refusée : vérifie-la dans l'onglet Tableur.";
+    else if(e.code==="billing")readNotes[n]="Crédit insuffisant sur ta clé : recharge-la, ou saisis à la main.";
+    else if(e.code==="network")readNotes[n]="Pas de connexion : saisis à la main ou réessaie.";
     else if(e.code==="rate_limited")readNotes[n]="Limite d'utilisation atteinte : réessaie plus tard ou saisis à la main.";
     else readNotes[n]=who+" : la lecture a échoué. Réessaie avec une photo plus nette, ou saisis à la main.";
   }finally{if(reading[n]===c)reading[n]=null;readUI()}

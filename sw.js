@@ -1,5 +1,5 @@
 // Service worker minimal : rend l'appli installable et garde une copie pour l'ouvrir même sans réseau.
-const V = "pleins-v1";
+const V = "pleins-v2";
 const FICHIERS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
